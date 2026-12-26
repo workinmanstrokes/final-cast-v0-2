@@ -6,6 +6,17 @@
 <meta name="theme-color" content="#0e2a3a">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/svg+xml" href="icon.svg">
+<meta name="keywords" content="Final Cast, idle fishing game, pixel art fishing, hand fishing, legend fish, free fishing game, PWA game">
+<meta name="author" content="Diddlerrr / workinmanstrokes">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Final Cast — Idle Fishing">
+<meta property="og:description" content="Pixel-art idle fishing game: your line fishes for you, you fight the big bites by hand. Three waters, twelve quests, three legend fish. Free, no ads, no in-app purchases.">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="Final Cast — Idle Fishing">
+<meta name="twitter:description" content="Pixel-art idle fishing game — fight the big bites by hand, chase three legend fish. Free, no ads.">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"VideoGame","name":"Final Cast — Idle Fishing","genre":["Idle game","Fishing game"],"gamePlatform":["Web browser","Android"],"applicationCategory":"Game","operatingSystem":"Web, Android","author":{"@type":"Person","name":"Diddlerrr"},"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"description":"Pixel-art idle fishing game. Not Final Castle and not a tower-defence game."}
+</script>
 <meta name="description" content="Final Cast v0.2 — a pixel-art idle fishing game. Not Final Castle and not a tower-defence game: cast an idle line, fight the big bites by hand, and chase three legend fish across three waters. Free, no ads, no in-app purchases.">
 <title>Final Cast — Idle Fishing</title>
 <style>
@@ -52,6 +63,7 @@
   <main>
     <section id="pond" aria-label="Fishing view">
       <canvas id="game" width="360" height="360"></canvas>
+      <p id="offline-notice" class="hidden" role="status"></p>
       <div id="bite-cue" class="hidden" role="alert" aria-live="assertive">❗ BITE! TAP TO HOOKSET</div>
       <div id="fight-bar" class="hidden">
         <div id="fight-fill"></div>
@@ -83,10 +95,13 @@
       <div id="panel-collection" class="tab-panel hidden"></div>
       <div id="panel-settings" class="tab-panel hidden">
         <label><input type="checkbox" id="opt-haptics" checked> Haptics</label>
+        <label><input type="checkbox" id="opt-sound" checked> Sound (bite beep)</label>
+        <p>Audio: the only sound is the two-tone bite beep (880/1320 Hz, generated in code — no audio files). Turn it off above; the visual BITE! banner and haptic buzz still fire. Economy: idle fish +5 coins, hand-caught +25, legend +100; coins are earned only by fishing. While away 30+ minutes your idle line earns 1 fish per 10 minutes, capped at 8 hours — legends and quests never progress offline.</p>
         <label><input type="checkbox" id="opt-telemetry"> Telemetry (off on localhost / with Do Not Track)</label>
         <p>Monetization: <strong>free, no ads, no in-app purchases</strong>. There are no ads in this game — no rewarded ads, no interruptive ads, no ad placement anywhere, and no ad SDK in the build, so ad frequency is zero. Nothing costs real money: coins are earned only by catching fish, and nothing stalls the idle loop — no timer, energy, or ad gate between casts. The first legend (Silver King) is reached by fishing, never by paying.</p>
         <p>Your save lives on this device only — deleting the app deletes your progress. Back it up before you uninstall.</p>
         <button id="backup-save">Back up save</button>
+        <label>Restore save <input type="file" id="import-save" accept="application/json,.json"></label>
         <button id="export-playtest">Export playtest log</button>
         <p><strong>Playtest phone</strong> — for the multi-phone playtest (see <code>docs/playtest-protocol.md</code>). Enter this phone's details before a session so the exported log is that phone's full record. Screen size and orientation are filled in automatically.</p>
         <label>Phone model <input type="text" id="phone-model" placeholder="e.g. Pixel 7a" autocomplete="off"></label>
@@ -118,7 +133,20 @@
 <script>
   // PWA offline cache: register only over http(s); file:// preview still plays.
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-    navigator.serviceWorker.register('sw.js').catch(function (e) { console.warn('SW failed', e); });
+    // Update without stale builds (0.2.7): when a new service worker
+    // takes control, reload once so the player is on the new build;
+    // also check for an update whenever the tab becomes visible again
+    // (offline-to-online recovery).
+    var reloading = false;
+    navigator.serviceWorker.addEventListener('controllerchange', function () {
+      if (reloading) return; reloading = true; location.reload();
+    });
+    navigator.serviceWorker.register('sw.js').then(function (reg) {
+      document.addEventListener('visibilitychange', function () {
+        if (!document.hidden) reg.update().catch(function () {});
+      });
+      window.addEventListener('online', function () { reg.update().catch(function () {}); });
+    }).catch(function (e) { console.warn('SW failed', e); });
   }
 </script>
 </body>

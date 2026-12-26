@@ -106,7 +106,7 @@
     "medium",
     "fast"
   ],
-  "version": "0.2.6",
+  "version": "0.2.7",
   "wormDepths": [
     "shallow",
     "mid",
@@ -184,5 +184,21 @@
       "note": "25 coins times the quest number. Target only \u2014 see the note above."
     },
     "spending": "Coins are spent only on tackle and lures in the milestone-4 upgrade shop (placeholder today); nothing costs real money, and no timer, energy or ad gate ever stalls the idle loop."
+  },
+  "offlineProgress": {
+    "minAwayMinutes": 30,
+    "minutesPerFish": 10,
+    "capHours": 8,
+    "note": "Idle line only; legends/quests never progress offline. Paid once from lastSavedAt, then persisted immediately so it cannot double-pay. Clock set backwards earns nothing."
+  },
+  "audio": {
+    "biteBeep": "Two-tone WebAudio beep 880/1320 Hz, generated in code, no audio assets.",
+    "setting": "Settings -> Sound toggle, saved in the save file (schema v2). Visual banner and haptics fire regardless."
+  },
+  "save": {
+    "schemaVersion": 2,
+    "key": "finalcast.save.v0_2",
+    "migration": "migrateSave() upgrades/clamps any older or imported save; pre-migration and corrupt saves are preserved under .pre-migration / .corrupt keys.",
+    "backup": "Settings -> Back up save downloads JSON; Restore save imports it through the same migration."
   }
 }

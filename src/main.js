@@ -1,4 +1,4 @@
-// Final Cast v0.2.6 — idle fishing with hand-fought big bites.
+// Final Cast v0.2.7 — idle fishing with hand-fought big bites.
 // Vanilla JS, no dependencies. Tuning lives in src/tuning.json; hookset
 // logging lives in src/playtest.js.
 //
@@ -29,6 +29,7 @@ import { logHooksetAttempt, logBite, logPacingEvent, logCrash, recordDevice, rec
 
 const $ = (id) => document.getElementById(id);
 const SAVE_KEY = 'finalcast.save.v0_2';
+const SAVE_SCHEMA = 2; // bump when save shape changes; migrateSave upgrades old saves
 const TELEMETRY_OFF =
   location.hostname === 'localhost' ||
   location.hostname === '127.0.0.1' ||
@@ -72,30 +73,75 @@ let fightValue = 50;
 // playtest session as the game runs (noteQuestClock).
 let activeStartedAt = 0;
 
-function loadSave() {
-  let s;
-  try {
-    s = JSON.parse(localStorage.getItem(SAVE_KEY)) || freshSave();
-  } catch {
-    s = freshSave();
-  }
-  // Migrate older saves: new fields default instead of breaking.
-  s.coins ??= 0;
-  s.fishCaught ??= 0;
-  s.handCaught ??= 0;
-  s.questIndex ??= 0;
-  s.water ??= 'Millpond';
-  s.collection ??= [];
-  s.legends ??= [];
-  s.haptics ??= true;
-  s.createdAt ??= Date.now();
-  s.lastSavedAt ??= null;
-  s.sawTutorial ??= false;
+// Save migration (VEX 5.6 item 1): every save carries schemaVersion.
+// migrateSave() upgrades any older/partial save field-by-field and
+// validates types, so a save from an older build (or a hand-edited
+// backup) can never crash the game or inflate progress. Before a
+// migration overwrites anything, the pre-migration save is kept under
+// SAVE_KEY + '.pre-migration'; a corrupt (unparseable) save is kept
+// under SAVE_KEY + '.corrupt' instead of being silently thrown away.
+function migrateSave(raw) {
+  const s = raw && typeof raw === 'object' ? { ...raw } : {};
+  const num = (v, d, max) => (Number.isFinite(v) ? Math.max(0, Math.min(max, Math.floor(v))) : d);
+  s.coins = num(s.coins, 0, 1e9);
+  s.fishCaught = num(s.fishCaught, 0, 1e9);
+  s.handCaught = num(s.handCaught, 0, 1e9);
+  s.questIndex = num(s.questIndex, 0, 11);
+  if (!WATERS[s.water]) s.water = 'Millpond';
+  s.collection = Array.isArray(s.collection) ? s.collection.filter((x) => typeof x === 'string') : [];
+  s.legends = Array.isArray(s.legends) ? s.legends.filter((x) => typeof x === 'string') : [];
+  s.haptics = s.haptics !== false;
+  s.sound = s.sound !== false; // audio on by default; Settings toggle (0.2.7)
+  s.createdAt = Number.isFinite(s.createdAt) ? s.createdAt : Date.now();
+  s.lastSavedAt = Number.isFinite(s.lastSavedAt) ? s.lastSavedAt : null;
+  s.sawTutorial = s.sawTutorial === true;
+  s.schemaVersion = SAVE_SCHEMA;
   return s;
 }
 
+function loadSave() {
+  const rawText = localStorage.getItem(SAVE_KEY);
+  if (!rawText) return freshSave();
+  let parsed;
+  try {
+    parsed = JSON.parse(rawText);
+  } catch {
+    try { localStorage.setItem(SAVE_KEY + '.corrupt', rawText); } catch { /* keep playing */ }
+    return freshSave();
+  }
+  if (parsed && parsed.schemaVersion !== SAVE_SCHEMA) {
+    try { localStorage.setItem(SAVE_KEY + '.pre-migration', rawText); } catch { /* keep playing */ }
+  }
+  return migrateSave(parsed);
+}
+
 function freshSave() {
-  return { coins: 0, fishCaught: 0, handCaught: 0, questIndex: 0, water: 'Millpond', collection: [], legends: [], haptics: true, createdAt: Date.now(), lastSavedAt: null, sawTutorial: false };
+  return migrateSave({ createdAt: Date.now() });
+}
+
+// Offline progress (VEX 5.6 item 2), integrity-first: the idle line
+// earns at a deliberately slow, capped rate while away (1 fish per
+// 10 minutes, max 8 hours = 48 fish), only after 30+ minutes away,
+// computed from lastSavedAt. A clock set backwards earns nothing.
+// persist() runs immediately after, so the same absence can never be
+// paid twice. Hand-fought fish, legends and quests never progress
+// offline — those stay things the player does.
+function applyOfflineProgress() {
+  if (!save.lastSavedAt) return;
+  const awayMs = Date.now() - save.lastSavedAt;
+  const MIN_AWAY = 30 * 60 * 1000, CAP = 8 * 60 * 60 * 1000, PER_FISH = 10 * 60 * 1000;
+  if (awayMs < MIN_AWAY) return;
+  const fish = Math.floor(Math.min(awayMs, CAP) / PER_FISH);
+  if (fish <= 0) return;
+  const coins = fish * (tuning.economy?.idleCatchCoins ?? 5);
+  save.fishCaught += fish;
+  save.coins += coins;
+  persist();
+  const el = $('offline-notice');
+  if (el) {
+    el.textContent = `While you were away your idle line caught ${fish} fish (+${coins} coins, capped at 8 hours). Big bites still need you.`;
+    el.classList.remove('hidden');
+  }
 }
 
 function persist() {
@@ -150,6 +196,7 @@ function buzz(pattern = 40) {
 // is silent: the visual cue and haptics still fire.
 let audioCtx = null;
 function beep() {
+  if (!save.sound) return; // Settings sound toggle (0.2.7)
   try {
     const Ctx = window.AudioContext || window.webkitAudioContext;
     if (!Ctx) return;
@@ -456,6 +503,26 @@ async function init() {
   $('opt-telemetry').disabled = TELEMETRY_OFF;
   $('export-playtest').addEventListener('click', () => { $('playtest-log').textContent = exportSession(); });
   $('backup-save').addEventListener('click', backupSave);
+  // Restore a backup (0.2.7): the imported file goes through the same
+  // migrateSave validation as a local save, so an old or edited backup
+  // is upgraded and clamped instead of trusted blindly.
+  $('import-save').addEventListener('change', async (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    try {
+      const imported = migrateSave(JSON.parse(await file.text()));
+      Object.assign(save, imported);
+      persist(); render();
+      $('opt-haptics').checked = save.haptics;
+      $('opt-sound').checked = save.sound;
+      alert('Save restored from backup.');
+    } catch {
+      alert('That file is not a Final Cast save backup — nothing was changed.');
+    }
+    e.target.value = '';
+  });
+  $('opt-sound').checked = save.sound;
+  $('opt-sound').addEventListener('change', (e) => { save.sound = e.target.checked; persist(); });
   // Test-phone details (VEX 5.0 item 1): the tester records which phone
   // this session ran on, so one exported log is one phone's full session.
   $('save-phone').addEventListener('click', () => {
@@ -470,6 +537,7 @@ async function init() {
     }
   });
   initTabs();
+  applyOfflineProgress();
   render();
   tickPond();
   persist(); // show "Saved ✓" on launch so autosave is visible from the start

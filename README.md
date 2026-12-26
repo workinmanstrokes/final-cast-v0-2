@@ -6,6 +6,41 @@ Final Cast v0.2 is the next update to the existing pixel-art idle fishing game b
 
 **Not Final Castle, and not a tower-defence game.** Final Cast is a pixel-art idle fishing game — there are no towers, waves, or castle defences in it. The Lab and VEX reviews both describe a tower-defence game by a similar name; their fixes are applied here to the fishing game as shipped (see `docs/build-sheet.md` for the item-by-item mapping).
 
+## Build 0.2.7 — VEX 5.6 follow-up (suggestions 936–938)
+
+VEX scored 5.6/10 (grade C): prove the release path, describe save /
+offline / audio / economy / monetization, and fix discoverability.
+0.2.7 ships the parts that are code, and says plainly which parts are
+not:
+
+- **PWA cache actually exists now:** `index.html` registered `sw.js`
+  but the file was missing, so offline play never worked. `sw.js` is
+  a versioned cache (`final-cast-v0.2.7`): new builds delete old
+  caches, take control immediately, and the page reloads once onto
+  the new build — no stale builds. Coming back online or refocusing
+  the tab checks for an update (offline-to-online recovery).
+- **Save migration + restore:** saves carry `schemaVersion: 2`;
+  `migrateSave()` upgrades and validates any older or imported save,
+  the pre-migration save is preserved, and a corrupt save is kept
+  under a `.corrupt` key instead of silently wiped. Settings now has
+  **Restore save** next to Back up save.
+- **Offline progress, capped:** away 30+ minutes, the idle line
+  earns 1 fish per 10 minutes up to 8 hours, paid once and persisted
+  immediately so it cannot double-pay. Legends and quests never
+  progress offline.
+- **Audio described and switchable:** the only sound is the generated
+  two-tone bite beep; Settings → Sound turns it off (banner + haptics
+  still fire). Economy (+5/+25/+100) and monetization (free, no ads,
+  no IAP) are stated in Settings and `docs/release-path.md`.
+- **Discoverability:** exact title "Final Cast — Idle Fishing"
+  everywhere, plus keywords/Open Graph/Twitter/JSON-LD `VideoGame`
+  metadata and manifest `id`/`scope`/`categories`, all saying
+  pixel-art idle fishing — not Final Castle, not tower defence.
+- **Still not done, honestly:** no signed Android release candidate
+  exists yet — that needs the maker's signing keystore and Play
+  account (checklist in `docs/release-path.md`). No real-phone
+  playtest has been recorded yet either.
+
 ## Build 0.2.6 — VEX 5.0 follow-up (suggestion 497)
 
 The VEX 5.0 follow-up re-picked one red flag: the 12-quest arc had no
