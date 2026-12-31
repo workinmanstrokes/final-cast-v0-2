@@ -40,6 +40,9 @@
   .hidden { display: none; }
   #playtest-log { white-space: pre-wrap; font-size: .8rem; }
   #save-status { font-size: .8rem; color: #9fd8ef; }
+  #game-message { background: #1d4e6b; color: #eaf6ff; border-left: 3px solid #ffb703; padding: 6px 8px; margin: 6px 0 0; font-size: .9rem; }
+  #panel-waters button, #panel-tackle button { margin: 2px 4px 2px 0; }
+  #panel-waters button.active, #panel-tackle button.active { background: #43aa8b; color: #0e2a3a; }
   #panel-settings input[type="text"] { font-family: monospace; padding: 6px; margin: 4px 0; width: 100%; background: #0e2a3a; color: #eaf6ff; border: 1px solid #1d4e6b; }
   #phone-status { font-size: .8rem; color: #9fd8ef; }
   /* First-launch tutorial overlay (Lab fix #4). */
@@ -69,6 +72,7 @@
         <div id="fight-fill"></div>
         <span id="fight-text">Fight!</span>
       </div>
+      <p id="game-message" class="hidden" role="status" aria-live="polite"></p>
     </section>
 
     <section id="hud">
